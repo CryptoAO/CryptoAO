@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const services = u.providerCategories.map((pc) => pc.category.nameTl).join(", ");
   const title = `${name} — ${services || "Service Provider"} · ${city}`;
   const description = `Verified service provider sa ${city}. Bayad sa app, protektado ng escrow. HanapGawa.`;
-  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+  return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image", title, description } };
 }
 
 export default function ProviderLayout({ children }: { children: React.ReactNode }) {

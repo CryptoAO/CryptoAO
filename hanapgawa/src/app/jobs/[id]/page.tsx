@@ -12,6 +12,8 @@ import { JobPhotos } from "@/components/jobphotos";
 import { getCity, getRegion } from "@/lib/psgc";
 import { catName, useLang, useT } from "@/lib/i18n";
 import { IconCalendar, IconCheck, IconLock, IconMapPin, IconRepeat, IconSend, IconUser, IconWallet } from "@/components/icons";
+import { ShareButtons } from "@/components/share";
+import { withNext } from "@/lib/nextpath";
 
 interface PublicUser { id: string; firstName: string; lastInitial: string; kycLevel: number; photoUrl?: string | null }
 interface JobDetail {
@@ -121,11 +123,11 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
     }
   }
 
-  async function acceptOffer(offerId: string) {
+  async function acceptOffer(offerId: string, expectedPriceCents: number) {
     setBusy(true);
     setError(null);
     try {
-      await fetchJson(`/api/offers/${offerId}`, { method: "POST", body: JSON.stringify({ action: "accept" }) });
+      await fetchJson(`/api/offers/${offerId}`, { method: "POST", body: JSON.stringify({ action: "accept", expectedPriceCents }) });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -197,11 +199,29 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
 
       <ErrorNote message={error} />
 
+      {/* ===== Share an open public job (docs/GROWTH.md, loop B) ===== */}
+      {!isDirect && job.status === "OPEN" && (
+        <Card>
+          <h2 className="text-sm font-bold">
+            {isOwner
+              ? t("Ibahagi sa FB group para dumami ang offer", "Share it in a Facebook group to get more offers")
+              : t("May kilala kang pwede rito? Ibahagi", "Know someone who could do this? Share it")}
+          </h2>
+          <div className="mt-2">
+            <ShareButtons
+              compact
+              url={`${window.location.origin}/jobs/${job.id}?utm_source=share&utm_medium=job`}
+              text={t(`May raket sa HanapGawa: ${job.title}`, `Job on HanapGawa: ${job.title}`)}
+            />
+          </div>
+        </Card>
+      )}
+
       {/* ===== Not logged in ===== */}
       {!meId && job.status === "OPEN" && (
         <Card className="text-center">
           <p className="text-sm text-gray-600">{t("Gusto mo bang gawin ang trabahong ito?", "Want to take this job?")}</p>
-          <Link href="/register" className="mt-2 inline-block rounded-xl bg-brand-700 px-6 py-3 font-bold text-white">
+          <Link href={withNext("/register", `/jobs/${job.id}`)} className="mt-2 inline-block rounded-xl bg-brand-700 px-6 py-3 font-bold text-white">
             {t("Sign up para mag-offer — libre!", "Sign up to make an offer — free!")}
           </Link>
         </Card>
@@ -351,7 +371,7 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
                 <div className="mt-2 flex gap-2">
                   <Button
                     disabled={busy || o.availability?.clash}
-                    onClick={() => acceptOffer(o.id)}
+                    onClick={() => acceptOffer(o.id, o.priceCents)}
                     className="min-h-10 px-4 py-2 text-sm"
                   >
                     {t(`Tanggapin (i-hold ang ${pesos(o.priceCents)})`, `Accept (hold ${pesos(o.priceCents)})`)}

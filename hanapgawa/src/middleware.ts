@@ -1,4 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  ATTRIBUTION_COOKIE,
+  ATTRIBUTION_MAX_AGE,
+  decodeAttribution,
+  encodeAttribution,
+  fromSearchParams,
+  shouldOverwrite,
+} from "@/lib/attribution";
 
 // User-supplied files need a stricter policy than the rest of the app. A
 // `headers()` entry in next.config.ts cannot express this cleanly (the
@@ -31,6 +39,24 @@ export function middleware(req: NextRequest) {
   }
 
   const res = NextResponse.next();
+
+  // A landing link tagged with utm_* or ?ref= records where this visitor
+  // came from, so a later sign-up can be credited to the right Facebook
+  // group, flyer or provider (src/lib/attribution.ts, docs/GROWTH.md §5).
+  if (!req.nextUrl.pathname.startsWith("/api")) {
+    const incoming = fromSearchParams(req.nextUrl.searchParams);
+    const existing = decodeAttribution(req.cookies.get(ATTRIBUTION_COOKIE)?.value);
+    if (incoming && shouldOverwrite(existing, incoming)) {
+      res.cookies.set(ATTRIBUTION_COOKIE, encodeAttribution(incoming), {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: ATTRIBUTION_MAX_AGE,
+      });
+    }
+  }
+
   if (FILE_PATHS.some((re) => re.test(req.nextUrl.pathname))) {
     res.headers.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox");
     res.headers.set("Referrer-Policy", "no-referrer");

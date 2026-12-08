@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { api, ok, ApiError, parseBody, requireAdmin, audit, clientIp } from "@/lib/api";
 import { db } from "@/lib/db";
-import { rateLimit } from "@/lib/ratelimit";
+import { rateLimitAsync } from "@/lib/ratelimit";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "@/lib/totp";
 
 /** Whether the calling admin has 2FA on. */
@@ -25,7 +25,7 @@ const schema = z.object({
 export const POST = api(async (req) => {
   const admin = await requireAdmin();
   const body = await parseBody(req, schema);
-  if (!rateLimit(`admintotp:${admin.id}`, 10, 5 * 60_000)) {
+  if (!(await rateLimitAsync(`admintotp:${admin.id}`, 10, 5 * 60_000))) {
     throw new ApiError(429, "Too many attempts — wait a few minutes");
   }
 

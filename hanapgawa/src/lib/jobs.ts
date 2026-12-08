@@ -8,7 +8,7 @@ import {
 } from "./notify";
 import { releaseDeadline } from "./autorelease";
 import { DEFAULT_DURATION_MIN, clashingBookings } from "./availability";
-import { sukiTakeRateBps } from "./money";
+import { sukiTakeRateBps, SUKI_MIN_JOB_CENTS } from "./money";
 
 // Job lifecycle (single source of truth):
 //
@@ -57,10 +57,13 @@ export function canTransition(from: string, to: string): boolean {
   return (TRANSITIONS[from as JobStatus] ?? []).includes(to as JobStatus);
 }
 
+/** How long before the scheduled time a provider may start a booking. */
+const START_EARLY_MS = 3 * 60 * 60_000;
+
 const DISPUTE_FROZEN = "This job is in dispute — support will resolve it";
 
 /** Client accepts an offer: freeze price + take rate, hold escrow, book. */
-export async function acceptOffer(jobId: string, offerId: string, clientId: string) {
+export async function acceptOffer(jobId: string, offerId: string, clientId: string, expectedPriceCents: number) {
   return db.$transaction(async (tx) => {
     const job = await tx.job.findUnique({ where: { id: jobId }, include: { category: true } });
     if (!job) throw new ApiError(404, "Job not found");
@@ -70,6 +73,12 @@ export async function acceptOffer(jobId: string, offerId: string, clientId: stri
     const offer = await tx.offer.findUnique({ where: { id: offerId } });
     if (!offer || offer.jobId !== jobId) throw new ApiError(404, "Offer not found");
     if (offer.status !== "PENDING") throw new ApiError(409, "Offer is no longer available");
+    // The client accepts the price they saw. A provider can withdraw and
+    // re-offer under the same offer id, so without this check an accept
+    // could hold a different (higher) amount than the one on screen.
+    if (offer.priceCents !== expectedPriceCents) {
+      throw new ApiError(409, "Nagbago ang presyo ng offer na ito. I-refresh at tingnan ulit bago tanggapin.");
+    }
 
     const provider = await tx.user.findUnique({ where: { id: offer.providerId } });
     if (!provider || provider.status !== "ACTIVE" || !provider.isProvider) {
@@ -103,7 +112,7 @@ export async function acceptOffer(jobId: string, offerId: string, clientId: stri
     // frozen on the booking like every other rate. Counted inside this
     // transaction so the rate matches the history at the moment of booking.
     const completedTogether = await tx.job.count({
-      where: { clientId: job.clientId, assignedProviderId: offer.providerId, status: "COMPLETED" },
+      where: { clientId: job.clientId, assignedProviderId: offer.providerId, status: "COMPLETED", agreedPriceCents: { gte: SUKI_MIN_JOB_CENTS } },
     });
     const takeRateBps = sukiTakeRateBps(job.category.defaultTakeRateBps, completedTogether);
 
@@ -122,7 +131,7 @@ export async function acceptOffer(jobId: string, offerId: string, clientId: stri
     if (jobFlip.count === 0) throw new ApiError(409, "This job is no longer open");
 
     const offerFlip = await tx.offer.updateMany({
-      where: { id: offerId, status: "PENDING" },
+      where: { id: offerId, status: "PENDING", priceCents: expectedPriceCents },
       data: { status: "ACCEPTED" },
     });
     if (offerFlip.count === 0) throw new ApiError(409, "Offer is no longer available");
@@ -157,6 +166,11 @@ export async function startJob(jobId: string, providerId: string) {
   if (!job) throw new ApiError(404, "Job not found");
   if (job.assignedProviderId !== providerId) throw new ApiError(403, "Not your booking");
   if (!canTransition(job.status, "IN_PROGRESS")) throw new ApiError(409, `Cannot start from ${job.status}`);
+  // Starting is the first step toward the auto-release clock, so it cannot
+  // happen days ahead of the booking: pay would release for work not done.
+  if (job.scheduledAt && Date.now() < job.scheduledAt.getTime() - START_EARLY_MS) {
+    throw new ApiError(409, "Masyado pang maaga — pwede mong simulan ito ilang oras bago ang schedule.");
+  }
   const flip = await db.job.updateMany({
     where: { id: jobId, status: job.status },
     data: { status: "IN_PROGRESS" },
@@ -260,8 +274,11 @@ export async function cancelJob(jobId: string, byUserId: string, isAdmin = false
     // full escrow after the work is done.
     if (job.status === "DISPUTED") throw new ApiError(409, DISPUTE_FROZEN);
     if (!canTransition(job.status, "CANCELLED")) throw new ApiError(409, `Cannot cancel from ${job.status}`);
-    // Provider-initiated cancellation after work started needs support review.
-    if (isProvider && !isClient && job.status === "IN_PROGRESS" && !isAdmin) {
+    // Once work has started, neither side cancels alone. A client who could
+    // cancel here would get a full refund for work already done; a provider
+    // could walk off a half-finished job. Both go through a dispute, where
+    // support sees the chat, check-ins and photos and can split the money.
+    if (job.status === "IN_PROGRESS" && !isAdmin) {
       throw new ApiError(409, "Work already started — open a dispute instead");
     }
 

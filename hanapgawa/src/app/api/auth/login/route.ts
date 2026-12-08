@@ -3,7 +3,7 @@ import { api, ok, ApiError, parseBody, clientIp, audit } from "@/lib/api";
 import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validation";
 import { normalizePhPhone } from "@/lib/sms";
-import { rateLimit, rateLimitAsync, LIMITS } from "@/lib/ratelimit";
+import { rateLimitAsync, LIMITS } from "@/lib/ratelimit";
 import { setSessionCookie } from "@/lib/session";
 import { selfUser } from "@/lib/serialize";
 import { verifyTotp } from "@/lib/totp";
@@ -36,7 +36,7 @@ export const POST = api(async (req) => {
     if (!body.totpCode) {
       throw new ApiError(401, "Kailangan ang authenticator code");
     }
-    if (!rateLimit(`logintotp:${user.id}`, 10, 5 * 60_000)) {
+    if (!(await rateLimitAsync(`logintotp:${user.id}`, 10, 5 * 60_000))) {
       throw new ApiError(429, "Too many code attempts — wait a few minutes");
     }
     if (!verifyTotp(user.totpSecret, body.totpCode)) {

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fetchJson } from "@/lib/client";
+import { fetchJson, useNextPath } from "@/lib/client";
+import { withNext } from "@/lib/nextpath";
 import { Button, Card, ErrorNote, Field, Input } from "@/components/ui";
 import { LocationPicker } from "@/components/locationpicker";
 import { useT } from "@/lib/i18n";
@@ -25,6 +26,7 @@ export default function RegisterPage() {
   const [agree, setAgree] = useState(false);
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
+  const next = useNextPath();
 
   async function submitForm(e: React.FormEvent) {
     e.preventDefault();
@@ -51,9 +53,11 @@ export default function RegisterPage() {
     try {
       await fetchJson("/api/auth/verify-otp", {
         method: "POST",
-        body: JSON.stringify({ phone, code }),
+        body: JSON.stringify({ phone, code, password }),
       });
-      router.push(wantsProvider ? "/me?tab=provider" : "/jobs");
+      // A new provider's first stop is setting up what they offer; a client
+      // goes back to whatever they were trying to do when we asked them to sign up.
+      router.push(wantsProvider ? "/me?tab=provider" : (next ?? "/jobs"));
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -167,7 +171,7 @@ export default function RegisterPage() {
       )}
 
       <p className="text-center text-sm text-gray-600">
-        {t("May account ka na?", "Already have an account?")} <Link href="/login" className="font-bold text-brand-800 underline">{t("Mag-login", "Log in")}</Link>
+        {t("May account ka na?", "Already have an account?")} <Link href={withNext("/login", next)} className="font-bold text-brand-800 underline">{t("Mag-login", "Log in")}</Link>
       </p>
     </div>
   );

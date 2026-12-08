@@ -7,6 +7,7 @@ import { isValidCityInRegion } from "@/lib/psgc";
 import { rateLimitAsync, LIMITS } from "@/lib/ratelimit";
 import { devSmsEcho, issueOtp } from "@/lib/otp";
 import { TERMS_VERSION } from "@/lib/legal";
+import { ATTRIBUTION_COOKIE, decodeAttribution } from "@/lib/attribution";
 
 export const POST = api(async (req) => {
   const ip = clientIp(req);
@@ -40,6 +41,13 @@ export const POST = api(async (req) => {
     return ok({ next: "verify", phone }, 201);
   }
 
+  // Credit the link this person arrived on. A referral code only counts if
+  // it still belongs to an active account.
+  const src = decodeAttribution(req.cookies.get(ATTRIBUTION_COOKIE)?.value);
+  const referrer = src?.ref
+    ? await db.user.findFirst({ where: { referralCode: src.ref, status: "ACTIVE" }, select: { id: true } })
+    : null;
+
   const user = await db.user.create({
     data: {
       phone,
@@ -51,6 +59,10 @@ export const POST = api(async (req) => {
       isProvider: body.wantsProvider,
       termsVersion: TERMS_VERSION,
       termsAcceptedAt: new Date(),
+      signupSource: src?.source ?? null,
+      signupMedium: src?.medium ?? null,
+      signupCampaign: src?.campaign ?? null,
+      referredById: referrer?.id ?? null,
     },
   });
 

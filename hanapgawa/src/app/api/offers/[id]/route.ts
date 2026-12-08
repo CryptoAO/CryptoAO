@@ -3,19 +3,24 @@ import { api, ok, ApiError, parseBody, requireVerifiedUser, audit, clientIp } fr
 import { db } from "@/lib/db";
 import { acceptOffer } from "@/lib/jobs";
 
-const schema = z.object({ action: z.enum(["accept", "withdraw", "decline"]) });
+const schema = z.object({
+  action: z.enum(["accept", "withdraw", "decline"]),
+  // Required to accept: the price the client is looking at, in centavos.
+  expectedPriceCents: z.number().int().positive().optional(),
+});
 
 export const POST = api(async (req, { params }) => {
   const { id } = await params;
   const user = await requireVerifiedUser();
-  const { action } = await parseBody(req, schema);
+  const { action, expectedPriceCents } = await parseBody(req, schema);
 
   const offer = await db.offer.findUnique({ where: { id }, include: { job: true } });
   if (!offer) throw new ApiError(404, "Offer not found");
 
   if (action === "accept") {
+    if (expectedPriceCents == null) throw new ApiError(400, "Refresh the page and try again");
     // Ownership + state checks happen inside the transaction.
-    const job = await acceptOffer(offer.jobId, offer.id, user.id);
+    const job = await acceptOffer(offer.jobId, offer.id, user.id, expectedPriceCents);
     await audit("offer.accept", { actorId: user.id, targetType: "Offer", targetId: id, ip: clientIp(req) });
     return ok({ job });
   }

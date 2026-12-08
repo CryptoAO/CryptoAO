@@ -16,7 +16,7 @@
 import { db, moneyTxOptions } from "./db";
 import { ApiError } from "./api";
 import { escrowHold } from "./wallet";
-import { sukiTakeRateBps, HIGH_VALUE_CENTS } from "./money";
+import { sukiTakeRateBps, SUKI_MIN_JOB_CENTS, HIGH_VALUE_CENTS } from "./money";
 import { DEFAULT_DURATION_MIN, clashingBookings } from "./availability";
 import { notify } from "./notify";
 
@@ -66,7 +66,7 @@ export async function confirmDirectJob(jobId: string, providerId: string) {
     }
 
     const completedTogether = await tx.job.count({
-      where: { clientId: job.clientId, assignedProviderId: providerId, status: "COMPLETED" },
+      where: { clientId: job.clientId, assignedProviderId: providerId, status: "COMPLETED", agreedPriceCents: { gte: SUKI_MIN_JOB_CENTS } },
     });
     const takeRateBps = sukiTakeRateBps(job.category.defaultTakeRateBps, completedTogether);
 

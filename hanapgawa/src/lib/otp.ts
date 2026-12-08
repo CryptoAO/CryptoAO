@@ -3,6 +3,7 @@ import { randomInt } from "crypto";
 import { db } from "./db";
 import { ApiError } from "./api";
 import { smsSender } from "./sms";
+import { fakeRailsAllowed } from "./rails";
 
 const OTP_TTL_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
@@ -28,10 +29,11 @@ export async function issueOtp(phone: string, purpose: "REGISTER" | "LOGIN" | "R
  * DELIBERATE TRADE, stated plainly: echoing the code only when one was
  * actually issued gives up the anti-enumeration property — in dev/demo
  * mode only. Production sets SMS_PROVIDER=semaphore, this returns false,
- * and the uniform responses (and their tests) are unchanged.
+ * and the uniform responses (and their tests) are unchanged. A production
+ * build that forgot SMS_PROVIDER never echoes either (src/lib/rails.ts).
  */
 export function devSmsEcho(): boolean {
-  return process.env.SMS_PROVIDER !== "semaphore";
+  return process.env.SMS_PROVIDER !== "semaphore" && fakeRailsAllowed();
 }
 
 export async function verifyOtp(phone: string, purpose: string, code: string): Promise<void> {

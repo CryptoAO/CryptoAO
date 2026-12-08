@@ -270,3 +270,34 @@ Sign-up now requires an explicit checkbox affirming the user is 18+ and accepts 
 ### Dependency auditing
 
 `.github/workflows/hanapgawa-audit.yml` runs `npm audit` weekly against production dependencies, failing on high severity. Deliberately **not** part of PR CI: an upstream advisory would redden every PR without a line of the PR at fault, which trains people to ignore red. On its own schedule, a failure means exactly one thing — a production dependency needs a bump.
+
+## 12. Second adversarial review (2026-12-08) — findings fixed
+
+The first full review (2026-08-24) predates roughly half the current surface. A second round ran seven attack-dimension finders over the whole codebase. The automated verification stage was cut short by a usage limit, so every fix below was verified by hand: the code path read end to end, and the exploit reproduced against a production build where one could be.
+
+| # | Finding | Severity | Fix |
+|---|---|---|---|
+| 1 | **OTP codes echoed in production.** `devSmsEcho()` was true whenever `SMS_PROVIDER` was not exactly `semaphore`, so a deployment with SMS unset or misspelled returned every code, reset codes included, in API responses. That is takeover of any account, admin included | critical | `src/lib/rails.ts`: fake SMS and echo only outside production or in the demo build. Production without a gateway now refuses to send (`UnconfiguredSms`), and SOS still finishes its other steps. `tests/rails.test.ts` |
+| 2 | **Free money in production.** `paymentProvider()` fell back to instant fake top-ups whenever `PAYMENTS_PROVIDER` was not exactly `paymongo` | critical | Same predicate: cash-in returns 503 in production without PayMongo. `tests/rails.test.ts` |
+| 3 | **Password reset bypassed admin 2FA.** A reset by SMS code minted a full session without the authenticator code | high | For accounts with TOTP enabled, a reset changes the password and returns `next: "login"`, so the session comes from a normal login that asks for the code |
+| 4 | **Account pre-hijacking.** A squatter registers your number first with their own password. Your later sign-up kept their password, so after you verified the code their password and session still worked | high | The first verification now carries the password and sets it, then bumps `tokenVersion`. The person holding the SMS code chooses the password; the squatter's sessions die. The check runs before the code is spent. Reproduced, then verified fixed against a production build |
+| 5 | **Client cancel after work started** gave a full refund for work already done (the provider side was already blocked) | high | Neither side cancels an `IN_PROGRESS` job; both open a dispute (admins excepted) |
+| 6 | **Offer price could switch under the client.** Withdraw and re-offer reuses the offer id, and accept bound whatever the current price was | medium | Accept requires `expectedPriceCents` (the price on screen); the booking refuses on mismatch, and the offer flip is conditioned on it too |
+| 7 | **Starting a job days early** started the path to auto-release for work not yet done | medium | `startJob` refuses more than 3 hours before `scheduledAt` |
+| 8 | **Suki discount bought with errands.** Ten ₱50 jobs unlocked the 8% rate on jobs up to ₱1M | low | Only completed jobs ≥ ₱300 (`SUKI_MIN_JOB_CENTS`) count toward a tier |
+| 9 | **Auth limits were per-instance memory.** OTP sends, code guesses, reset and TOTP attempts multiplied with every server instance | medium | Switched to the fleet-wide `rateLimitAsync` (Redis when `REDIS_URL` is set) |
+
+### Raised by the finders, not yet verified or fixed
+
+These came out of the finder stage but never reached the voting stage. Treat each as a lead, not a confirmed bug. Highest first:
+
+- **HOURLY jobs hold and pay one hour.** The per-hour price is treated as the job total, and the post form has no duration field. This is a money-correctness gap, not an exploit: add a required duration for hourly jobs and hold rate × hours.
+- **Patunay ng Kita and self-dealing.** Two colluding accounts can manufacture "verified income" at the cost of the commission. The statement should show the number of distinct clients and flag concentration before any lender relies on it (MOAT thesis 1).
+- **Earnings statements keep verifying after suspension** (the suspension check was reported as dead code).
+- **Wallet top-ups cashed out with no job** (laundering path once live rails exist); **PayMongo refunds/chargebacks** not reversed in the ledger.
+- **Webhook idempotency** is check-then-insert with no unique key, and the signature timestamp is unbounded.
+- **Serializable isolation chosen by `DATABASE_URL` prefix**: `prisma://` URLs would silently run money transactions at READ COMMITTED.
+- **Direct-request TTL** enforced only by the cron, so a stale request can still be confirmed.
+- **SOS SMS from unverified throwaway accounts** to arbitrary numbers; evidence photos deletable during a dispute; profile photos readable by any unverified session; enabling 2FA does not revoke existing sessions; data export includes trusted contacts' full numbers; booked public jobs stay readable to anyone.
+
+The independent penetration test in LAUNCH.md stays on the list. A model review is not a substitute for it.

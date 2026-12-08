@@ -4,6 +4,8 @@
 
 import { creditTopup } from "./wallet";
 import { notifyPaymentReceived } from "./notify";
+import { ApiError } from "./api";
+import { fakeRailsAllowed } from "./rails";
 
 export interface TopupResult {
   kind: "instant" | "redirect";
@@ -55,5 +57,8 @@ class PayMongoPayments implements PaymentProvider {
 }
 
 export function paymentProvider(): PaymentProvider {
-  return process.env.PAYMENTS_PROVIDER === "paymongo" ? new PayMongoPayments() : new DevPayments();
+  if (process.env.PAYMENTS_PROVIDER === "paymongo") return new PayMongoPayments();
+  // Instant fake credit in production would be free money (src/lib/rails.ts).
+  if (!fakeRailsAllowed()) throw new ApiError(503, "Cash-in is not available yet. Please try again later.");
+  return new DevPayments();
 }

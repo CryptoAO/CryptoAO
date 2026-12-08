@@ -1,6 +1,8 @@
 // SMS adapter. Dev mode logs the OTP to the server console; production uses
 // Semaphore (popular PH SMS gateway, ~₱0.50/SMS) — or add another adapter.
 
+import { fakeRailsAllowed } from "./rails";
+
 export interface SmsSender {
   send(phoneE164: string, message: string): Promise<void>;
 }
@@ -24,8 +26,20 @@ class SemaphoreSms implements SmsSender {
   }
 }
 
+/**
+ * Production without a configured gateway gets a sender that refuses on
+ * send() rather than on construction, so a caller that sends in a loop with
+ * per-message error handling (SOS) still finishes its other work.
+ */
+class UnconfiguredSms implements SmsSender {
+  async send(): Promise<void> {
+    throw new Error("SMS_PROVIDER=semaphore is required in production; no SMS was sent");
+  }
+}
+
 export function smsSender(): SmsSender {
-  return process.env.SMS_PROVIDER === "semaphore" ? new SemaphoreSms() : new DevSms();
+  if (process.env.SMS_PROVIDER === "semaphore") return new SemaphoreSms();
+  return fakeRailsAllowed() ? new DevSms() : new UnconfiguredSms();
 }
 
 /** Normalize PH numbers to +639XXXXXXXXX. Accepts 09..., 639..., +639... */

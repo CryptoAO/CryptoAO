@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { fetchJson } from "@/lib/client";
+import { fetchJson, useNextPath } from "@/lib/client";
+import { withNext } from "@/lib/nextpath";
 import { Button, Card, ErrorNote, Field, Input } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [needsTotp, setNeedsTotp] = useState(false);
+  const next = useNextPath();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,7 +27,7 @@ export default function LoginPage() {
       const body: Record<string, string> = { phone, password };
       if (totpCode) body.totpCode = totpCode;
       await fetchJson("/api/auth/login", { method: "POST", body: JSON.stringify(body) });
-      router.push("/jobs");
+      router.push(next ?? "/jobs");
       router.refresh();
     } catch (err) {
       const msg = (err as Error).message;
@@ -76,7 +78,7 @@ export default function LoginPage() {
         </form>
       </Card>
       <p className="text-center text-sm text-gray-600">
-        {t("Wala ka pang account?", "No account yet?")} <Link href="/register" className="font-bold text-brand-800 underline">{t("Sign up — libre!", "Sign up — it's free!")}</Link>
+        {t("Wala ka pang account?", "No account yet?")} <Link href={withNext("/register", next)} className="font-bold text-brand-800 underline">{t("Sign up — libre!", "Sign up — it's free!")}</Link>
       </p>
     </div>
   );

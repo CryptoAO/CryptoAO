@@ -41,10 +41,15 @@ export default function ForgotPasswordPage() {
     setBusy(true);
     setError(null);
     try {
-      await fetchJson("/api/auth/reset", {
+      const d = await fetchJson<{ next?: string }>("/api/auth/reset", {
         method: "POST",
         body: JSON.stringify({ step: "confirm", phone, code, password }),
       });
+      // Two-factor accounts log in again with their authenticator code.
+      if (d.next === "login") {
+        router.push("/login");
+        return;
+      }
       router.push("/jobs");
       router.refresh();
     } catch (err) {

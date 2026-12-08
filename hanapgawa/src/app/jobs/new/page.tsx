@@ -1,8 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { fetchJson } from "@/lib/client";
+import { currentPath, fetchJson } from "@/lib/client";
+import { withNext } from "@/lib/nextpath";
 import { Button, Card, DateTimeInput, ErrorNote, Field, Input, Select, TextArea } from "@/components/ui";
 import { LocationPicker } from "@/components/locationpicker";
 import { getCity } from "@/lib/psgc";
@@ -17,6 +19,36 @@ interface Guidance {
 }
 
 const peso = (cents: number) => `₱${Math.round(cents / 100).toLocaleString("en-PH")}`;
+
+// A visitor can write the whole post before being asked for an account.
+// What they typed is parked here (this tab only) while they sign up, and
+// restored when they come back: losing a written post to a login wall is
+// how a first-time client becomes a never-client.
+const DRAFT_KEY = "hg_job_draft";
+
+interface Draft {
+  directId: string | null;
+  categoryId: string; title: string; description: string; regionCode: string; cityCode: string;
+  barangay: string; addressNote: string; payType: "FIXED" | "HOURLY"; budget: string;
+  scheduledAt: string; flexible: boolean;
+}
+
+function readDraft(): Draft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as Draft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Storage unavailable (private mode): nothing was saved either.
+  }
+}
 
 function NewJobForm() {
   const router = useRouter();
@@ -46,6 +78,32 @@ function NewJobForm() {
   const rebookId = params.get("rebook");
   const directId = params.get("direct");
   const [directName, setDirectName] = useState<string | null>(null);
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [here, setHere] = useState("/jobs/new");
+  const [restored, setRestored] = useState(false);
+  const restoredRef = useRef(false);
+
+  // Know up front whether posting will need an account, so the visitor is
+  // told before they start typing rather than after they press Post.
+  useEffect(() => {
+    setHere(currentPath());
+    fetchJson<{ user: unknown }>("/api/me")
+      .then((d) => setAuthed(Boolean(d.user)))
+      .catch(() => setAuthed(false));
+  }, []);
+
+  // Restore a post written before sign-up. Declared before the rebook
+  // prefill so a restored draft wins over a re-fetch of the old job.
+  useEffect(() => {
+    const d = readDraft();
+    if (!d || d.directId !== directId) return;
+    restoredRef.current = true;
+    setCategoryId(d.categoryId); setTitle(d.title); setDescription(d.description);
+    setRegionCode(d.regionCode); setCityCode(d.cityCode); setBarangay(d.barangay);
+    setAddressNote(d.addressNote); setPayType(d.payType); setBudget(d.budget);
+    setScheduledAt(d.scheduledAt); setFlexible(d.flexible);
+    setRestored(true);
+  }, [directId]);
 
   function guidanceLine(g: Guidance, cityName: string | null): string {
     const range = `${peso(g.lowCents)}–${peso(g.highCents)}`;
@@ -91,7 +149,7 @@ function NewJobForm() {
   // Rebooking: prefill from the previous job and route the new post
   // straight to the same provider.
   useEffect(() => {
-    if (!rebookId) return;
+    if (!rebookId || restoredRef.current) return;
     fetchJson<{ job: {
       categoryId: string; title: string; description: string; regionCode: string; cityCode: string;
       barangay?: string | null; addressNote?: string | null; payType: string;
@@ -136,11 +194,23 @@ function NewJobForm() {
       }
       if (scheduledAt) body.scheduledAt = new Date(scheduledAt).toISOString();
       const d = await fetchJson<{ job: { id: string } }>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+      clearDraft();
       router.push(`/jobs/${d.job.id}`);
     } catch (err) {
-      const msg = (err as Error & { status?: number }).message;
-      setError(msg);
-      if ((err as { status?: number }).status === 401) router.push("/login");
+      if ((err as { status?: number }).status === 401) {
+        const draft: Draft = {
+          directId, categoryId, title, description, regionCode, cityCode, barangay, addressNote,
+          payType, budget, scheduledAt, flexible,
+        };
+        try {
+          sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        } catch {
+          // Without storage the post cannot be kept; signing up still works.
+        }
+        router.push(withNext("/register", currentPath()));
+        return;
+      }
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -181,6 +251,22 @@ function NewJobForm() {
               ito — pwede pa ring mag-offer ang iba.</>
             )}
           </span>
+        </div>
+      )}
+      {authed === false && !restored && (
+        <div className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-900">
+          {t(
+            "Kailangan ng libreng account para mai-post ito. Isulat mo na — mase-save ang sinulat mo habang nagsa-sign up ka.",
+            "You'll need a free account to post this. Go ahead and write it — we'll keep what you wrote while you sign up.",
+          )}{" "}
+          <Link href={withNext("/login", here)} className="font-semibold underline">
+            {t("May account na? Mag-login", "Have an account? Log in")}
+          </Link>
+        </div>
+      )}
+      {restored && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          {t("Naibalik namin ang sinulat mo. I-check lang, tapos i-post na.", "We restored what you wrote. Check it over, then post.")}
         </div>
       )}
       <p className="text-sm text-gray-600">

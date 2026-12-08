@@ -46,6 +46,13 @@ export const SUKI_TIERS = [
   { jobsTogether: 3, discountBps: 200 }, // 12% → 10%
 ] as const;
 
+/**
+ * Only jobs worth at least this much count toward a suki tier. Otherwise a
+ * pair (or one person with two phones) could buy the 8% rate with ten ₱50
+ * errands and then run large jobs at the discount.
+ */
+export const SUKI_MIN_JOB_CENTS = 30_000;
+
 /** Never below this, whatever the category's base rate is. */
 export const MIN_TAKE_RATE_BPS = 500;
 

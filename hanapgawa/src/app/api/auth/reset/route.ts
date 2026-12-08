@@ -3,7 +3,7 @@ import { z } from "zod";
 import { api, ok, ApiError, parseBody, clientIp, audit } from "@/lib/api";
 import { db } from "@/lib/db";
 import { normalizePhPhone } from "@/lib/sms";
-import { rateLimit, LIMITS } from "@/lib/ratelimit";
+import { rateLimitAsync, LIMITS } from "@/lib/ratelimit";
 import { devSmsEcho, issueOtp, verifyOtp } from "@/lib/otp";
 import { phoneSchema, passwordSchema, otpVerifySchema } from "@/lib/validation";
 import { setSessionCookie } from "@/lib/session";
@@ -34,7 +34,7 @@ export const POST = api(async (req) => {
   if (!phone) throw new ApiError(400, "Enter a valid PH mobile number (09XXXXXXXXX)");
 
   if (body.step === "request") {
-    if (!rateLimit(`reset:${phone}`, LIMITS.otpSend.max, LIMITS.otpSend.windowMs)) {
+    if (!(await rateLimitAsync(`reset:${phone}`, LIMITS.otpSend.max, LIMITS.otpSend.windowMs))) {
       throw new ApiError(429, "Too many codes sent — wait a few minutes");
     }
     const user = await db.user.findUnique({ where: { phone } });
@@ -46,7 +46,7 @@ export const POST = api(async (req) => {
     return ok({ sent: true });
   }
 
-  if (!rateLimit(`resetv:${phone}:${ip}`, LIMITS.otpVerify.max, LIMITS.otpVerify.windowMs)) {
+  if (!(await rateLimitAsync(`resetv:${phone}:${ip}`, LIMITS.otpVerify.max, LIMITS.otpVerify.windowMs))) {
     throw new ApiError(429, "Too many attempts — request a new code");
   }
   await verifyOtp(phone, "RESET", body.code);
@@ -65,7 +65,11 @@ export const POST = api(async (req) => {
     data: { passwordHash, tokenVersion: { increment: 1 } },
   });
 
-  await setSessionCookie(updated.id, updated.tokenVersion);
   await audit("user.password_reset", { actorId: updated.id, ip });
+  // An SMS code proves control of the phone, not of the authenticator. For
+  // a two-factor account (admins) the reset changes the password and stops
+  // there; the session comes from a normal login that asks for the code.
+  if (updated.totpEnabledAt) return ok({ next: "login" });
+  await setSessionCookie(updated.id, updated.tokenVersion);
   return ok({ user: selfUser(updated) });
 });

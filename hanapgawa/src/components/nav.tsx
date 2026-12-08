@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchJson } from "@/lib/client";
+import { withNext } from "@/lib/nextpath";
 import { NotificationBell } from "@/components/notifications";
 import { LangToggle, useT } from "@/lib/i18n";
 import { IconPlusCircle, IconSearch, IconUser, IconUsers } from "@/components/icons";
@@ -20,6 +21,9 @@ export function Nav({ maybeAuthed = true }: { maybeAuthed?: boolean }) {
   const [me, setMe] = useState<Me | null>(maybeAuthed ? null : { user: null });
   const pathname = usePathname();
   const t = useT();
+  // Return people to the page they were on after login or sign-up; the
+  // home page needs no return trip.
+  const backTo = pathname && pathname !== "/" ? pathname : null;
 
   useEffect(() => {
     fetchJson<Me>("/api/me").then(setMe).catch(() => setMe({ user: null }));
@@ -57,9 +61,9 @@ export function Nav({ maybeAuthed = true }: { maybeAuthed?: boolean }) {
               </>
             ) : me ? (
               <>
-                <Link href="/login" className="whitespace-nowrap px-2 py-2 text-xs font-semibold text-brand-800 sm:px-3 sm:text-sm">Login</Link>
+                <Link href={withNext("/login", backTo)} className="whitespace-nowrap px-2 py-2 text-xs font-semibold text-brand-800 sm:px-3 sm:text-sm">Login</Link>
                 <Link
-                  href="/register"
+                  href={withNext("/register", backTo)}
                   className="whitespace-nowrap rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white sm:px-4 sm:text-sm"
                 >
                   Sign up

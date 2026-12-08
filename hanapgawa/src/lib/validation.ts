@@ -50,6 +50,12 @@ export const otpVerifySchema = z.object({
   code: z.string().regex(/^\d{6}$/, "6-digit code"),
 });
 
+// First verification of a new account re-sends the password chosen at
+// sign-up, so it is bound to whoever holds the SMS code (see verify-otp).
+export const registerVerifySchema = otpVerifySchema.extend({
+  password: passwordSchema.optional(),
+});
+
 export const jobCreateSchema = z.object({
   categoryId: z.string().min(1),
   title: z.string().trim().min(5, "Give your job a short title").max(90),

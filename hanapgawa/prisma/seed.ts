@@ -198,6 +198,18 @@ async function main() {
     });
   }
 
+  // Sample attribution so the admin Growth tab shows a Sources table in
+  // the demo (docs/GROWTH.md §5). Aling Nena has a share link and brought
+  // Carlo in; the rest arrived from tagged posts or directly.
+  await db.user.update({ where: { id: aling.id }, data: { referralCode: "NENA7K3Q", signupSource: "barangay", signupCampaign: "bgy-holyspirit" } });
+  await db.user.update({ where: { id: carlo.id }, data: { signupSource: "referral", signupMedium: "link", referredById: aling.id } });
+  for (const u of [mia, grace, tonyo]) {
+    await db.user.update({ where: { id: u.id }, data: { signupSource: "fb", signupMedium: "group", signupCampaign: "qc-labada-wk1" } });
+  }
+  for (const u of [jose, marites]) {
+    await db.user.update({ where: { id: u.id }, data: { signupSource: "tiktok", signupCampaign: "safety-sos-01" } });
+  }
+
   console.log("Seeded.");
   console.log("Demo accounts (password: password123):");
   console.log("  Admin:    +639170000001 / 09170000001");

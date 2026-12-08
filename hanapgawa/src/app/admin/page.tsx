@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminTotp } from "@/components/admintotp";
+import { GrowthBoard } from "@/components/growthboard";
 import { fetchJson, pesos, timeAgo } from "@/lib/client";
 import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 
@@ -15,7 +16,7 @@ interface Overview {
 export default function AdminPage() {
   const router = useRouter();
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [tab, setTab] = useState<"sos" | "kyc" | "disputes" | "payouts" | "reports">("sos");
+  const [tab, setTab] = useState<"sos" | "kyc" | "disputes" | "payouts" | "reports" | "growth">("sos");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -61,6 +62,7 @@ export default function AdminPage() {
           ["disputes", `Disputes (${overview.openDisputes})`],
           ["payouts", `Payouts (${overview.pendingPayouts})`],
           ["reports", `Reports (${overview.openReports + overview.flaggedUsers})`],
+          ["growth", "Growth"],
         ] as const).map(([id, label]) => (
           <button
             key={id}
@@ -77,6 +79,7 @@ export default function AdminPage() {
       {tab === "disputes" && <DisputeQueue onChange={load} />}
       {tab === "payouts" && <PayoutQueue onChange={load} />}
       {tab === "reports" && <ReportQueue onChange={load} />}
+      {tab === "growth" && <GrowthBoard />}
 
       <AdminTotp />
     </div>

@@ -70,6 +70,12 @@ const COLLECTED = [
     basis: "Lehitimong interes sa seguridad",
     keep: "1 taon",
   },
+  {
+    what: "Saan ka nanggaling (hal. aling FB group, flyer, o sinong provider ang nag-share ng link)",
+    why: "Para malaman namin kung aling komunidad ang naaabot namin, at para makita ng provider kung ilan ang nag-sign up gamit ang link niya (bilang lang, hindi pangalan). Isang cookie namin mismo, 30 araw — walang third-party tracker o pixel",
+    basis: "Lehitimong interes sa pagpapalago ng serbisyo",
+    keep: "Kasama ng account; binubura kapag nag-close ka",
+  },
 ];
 
 const SHARED = [

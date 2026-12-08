@@ -7,7 +7,9 @@ import { AvatarUploader } from "@/components/avatar";
 import { EarningsProof } from "@/components/earnings";
 import { PrivacyControls } from "@/components/privacy-controls";
 import { ReadinessCard } from "@/components/readiness";
-import { fetchJson, pesos, timeAgo } from "@/lib/client";
+import { currentPath, fetchJson, pesos, timeAgo } from "@/lib/client";
+import { withNext } from "@/lib/nextpath";
+import { ProviderShareCard } from "@/components/share";
 import { Badge, Button, Card, ErrorNote, Field, Input, KycBadge, Select, Spinner, TextArea, TimeSelect } from "@/components/ui";
 import { useLang, useT } from "@/lib/i18n";
 import { TrustedContacts } from "@/components/safety";
@@ -38,7 +40,7 @@ function MeDashboard() {
   const load = useCallback(async () => {
     const d = await fetchJson<Me>("/api/me");
     if (!d.user) {
-      router.push("/login");
+      router.push(withNext("/login", currentPath()));
       return;
     }
     setMe(d);
@@ -46,7 +48,7 @@ function MeDashboard() {
   }, [router]);
 
   useEffect(() => {
-    load().catch(() => router.push("/login"));
+    load().catch(() => router.push(withNext("/login", currentPath())));
   }, [load]);
 
   if (!me?.user) return <Spinner />;
@@ -98,6 +100,7 @@ function MeDashboard() {
           {u.isProvider && <EarningsProof />}
         </>
       )}
+      {tab === "provider" && u.isProvider && u.kycLevel >= 1 && <ProviderShareCard firstName={u.firstName} />}
       {tab === "provider" && <ProviderTab meId={u.id} isProvider={u.isProvider} bio={u.bio ?? ""} photoUrl={u.photoUrl} firstName={u.firstName} onSaved={load} />}
       {tab === "kyc" && <KycTab kycLevel={u.kycLevel} />}
       {tab === "safety" && <TrustedContacts />}

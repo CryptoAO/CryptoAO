@@ -60,6 +60,16 @@ model User {
   termsVersion    String?
   termsAcceptedAt DateTime?
 
+  // Growth attribution — first-party only (src/lib/attribution.ts). The
+  // signup* fields are copied once, at registration, from the link the
+  // person arrived on and are never updated. referralCode is this user's
+  // own share link (/r/CODE), created the first time they open it.
+  referralCode   String? @unique
+  referredById   String?
+  signupSource   String?
+  signupMedium   String?
+  signupCampaign String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -88,6 +98,7 @@ model User {
 
   @@index([regionCode, cityCode])
   @@index([isProvider, status])
+  @@index([referredById])
 }
 
 model OtpCode {
